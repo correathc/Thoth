@@ -57,6 +57,14 @@ async def load_all_models(settings: Any) -> None:
     """Load all ML models at startup. Called from FastAPI lifespan."""
     loop = asyncio.get_event_loop()
 
+    # Pre-import torch in the main thread to avoid circular-import errors
+    # when multiple threads try to initialize torch.utils simultaneously.
+    try:
+        import torch  # noqa: F401
+        import torchvision  # noqa: F401
+    except Exception as exc:
+        logger.warning("[models] torch pre-import failed: %s", exc)
+
     logger.info("[models] Loading all models in parallel thread pool...")
     await asyncio.gather(
         loop.run_in_executor(None, _load_alpr, settings),
@@ -95,10 +103,24 @@ def _load_yolo(settings: Any) -> None:
     """Load YOLOv8 vehicle detector in current thread."""
     t0 = time.perf_counter()
     try:
+        import torch
         from ultralytics import YOLO  # type: ignore[import]
 
-        model_path = settings.models_dir / settings.yolo_model
-        _models.yolo = YOLO(str(model_path))
+        # PyTorch 2.6 changed the default of torch.load weights_only to True,
+        # which breaks ultralytics 8.2.x model loading.  Patch torch.load to
+        # preserve the pre-2.6 behaviour for this trusted model file.
+        _orig_load = torch.load
+
+        def _patched_load(f: Any, *args: Any, **kwargs: Any) -> Any:
+            kwargs.setdefault("weights_only", False)
+            return _orig_load(f, *args, **kwargs)
+
+        torch.load = _patched_load  # type: ignore[assignment]
+        try:
+            model_path = settings.models_dir / settings.yolo_model
+            _models.yolo = YOLO(str(model_path))
+        finally:
+            torch.load = _orig_load  # type: ignore[assignment]
         elapsed = int((time.perf_counter() - t0) * 1000)
         _models.yolo_stats.load_time_ms = elapsed
 

@@ -40,22 +40,30 @@ def detect_plate(
 
         # fast-alpr operates on RGB arrays
         rgb = bgr_to_rgb(image)
-        results = models.alpr.run(rgb)
+        # fast-alpr >= 0.1.x uses .predict(), not .run()
+        results = models.alpr.predict(rgb)
 
         if not results:
             return None
 
+        def _ocr_conf(r: object) -> float:
+            """Return a scalar confidence from an OCR result (handles list[float])."""
+            ocr = getattr(r, "ocr", None)
+            if ocr is None:
+                return 0.0
+            c = ocr.confidence
+            if isinstance(c, list):
+                return float(sum(c) / len(c)) if c else 0.0
+            return float(c)
+
         # Select the result with the highest OCR confidence
-        best = max(
-            results,
-            key=lambda r: r.ocr.confidence if r.ocr else 0.0,
-        )
+        best = max(results, key=_ocr_conf)
 
         if best.ocr is None or not best.ocr.text:
             return None
 
         text = best.ocr.text.upper().strip()
-        confidence = float(best.ocr.confidence)
+        confidence = _ocr_conf(best)
 
         if confidence < min_confidence:
             return None
@@ -71,9 +79,15 @@ def detect_plate(
 
         # Resolve bounding box to pixel coordinates
         h, w = image.shape[:2]
-        raw_bbox = best.detection.bounding_box  # may be pixel or normalized
+        raw_bbox = best.detection.bounding_box  # fast_alpr.base.BoundingBox (x1,y1,x2,y2 pixels)
 
-        if hasattr(raw_bbox, "__iter__"):
+        if hasattr(raw_bbox, "x1"):
+            # fast-alpr BoundingBox dataclass: pixel coords
+            x1_px = max(0, int(raw_bbox.x1))
+            y1_px = max(0, int(raw_bbox.y1))
+            x2_px = min(w, int(raw_bbox.x2))
+            y2_px = min(h, int(raw_bbox.y2))
+        elif hasattr(raw_bbox, "__iter__"):
             b = list(raw_bbox)
             # If any coordinate exceeds 1.0 the values are already in pixels
             if any(v > 1.0 for v in b):

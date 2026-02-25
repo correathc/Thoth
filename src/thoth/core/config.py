@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 20 * 1024 * 1024
 
     # fast-alpr
-    alpr_detection_model: str = "global-plates-mobile-vit-v2-model"
+    alpr_detection_model: str = "yolo-v9-t-384-license-plate-end2end"
     alpr_ocr_model: str = "global-plates-mobile-vit-v2-model"
 
     class Config:
