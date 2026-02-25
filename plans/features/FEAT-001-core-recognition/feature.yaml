@@ -1,0 +1,66 @@
+id: "FEAT-001"
+slug: "core-recognition"
+title: "Core Recognition Pipeline"
+status: planning
+priority: high
+phase: 1
+
+created_at: "2026-02-25T12:00:00.000Z"
+updated_at: "2026-02-25T12:00:00.000Z"
+
+description: |
+  End-to-end offline vehicle recognition pipeline that accepts a single vehicle
+  image via REST API and returns license plate text, vehicle type, dominant color,
+  and make/model best guess — all running locally with no external API calls.
+
+  The pipeline chains four ML services: fast-alpr (YOLOv9+CRNN) for plate
+  detection and OCR, YOLOv8 for vehicle bounding-box and type classification,
+  OpenCV HSV analysis for color detection, and OpenCLIP ViT-B/32 for make/model
+  classification against a Brazilian market catalog.
+
+user_stories:
+  - "As an integrator, I want to POST an image and receive plate text, vehicle type, color and make/model in a single JSON response so that I can build downstream applications without calling multiple services."
+  - "As a DevOps engineer, I want to run the entire API with docker compose up so that I do not need to manage Python dependencies manually."
+  - "As an integrator, I want a /health endpoint so that I can probe readiness before sending inference requests."
+  - "As an integrator, I want to selectively disable individual detection modules via request options so that I can trade latency for completeness when needed."
+
+acceptance_criteria:
+  - "POST /api/v1/analyze with a valid JPEG returns a JSON body matching AnalysisResponse schema with non-null plate, vehicle, color, and make_model fields."
+  - "Processing time (processing_ms) is below 600 ms on a 4-core CPU for a 1280x720 JPEG."
+  - "Old-format Brazilian plates (ABC-1234) are correctly identified as format: old."
+  - "Mercosul plates (ABC1D23) are correctly identified as format: mercosul."
+  - "GET /api/v1/health returns 200 with status: ok when all models are loaded."
+  - "GET /api/v1/models/status returns all_loaded: true with three model entries."
+  - "docker compose up starts the API and it passes the health check within 60 seconds."
+  - "Unsupported MIME types return HTTP 422 with code: UNSUPPORTED_MIME_TYPE."
+  - "Images wider than 1920 px are silently resized before inference."
+  - "All unit tests pass with pytest."
+
+tasks:
+  - "TASK-001"
+  - "TASK-002"
+  - "TASK-003"
+  - "TASK-004"
+  - "TASK-005"
+  - "TASK-006"
+
+agents_required:
+  - BACKEND
+  - DEVOPS
+  - QA
+
+dependencies:
+  features: []
+  external:
+    - "fast-alpr Python package (auto-downloads ONNX models)"
+    - "ultralytics Python package (downloads yolov8n.pt)"
+    - "open-clip-torch Python package (downloads ViT-B/32 weights)"
+
+qa:
+  required: true
+  status: pending
+  acceptance_criteria:
+    - "All six tasks completed and QA-validated"
+    - "docker compose up + curl /health returns 200"
+    - "Full inference test with sample Brazilian plate image passes"
+    - "pytest suite passes with zero failures"

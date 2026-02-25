@@ -1,0 +1,90 @@
+id: "TASK-005"
+feature_id: "FEAT-001"
+title: "Make/model classification service (OpenCLIP)"
+agent: BACKEND
+status: pending
+priority: medium
+type: implementation
+phase: 3
+
+created_at: "2026-02-25T12:00:00.000Z"
+updated_at: "2026-02-25T12:00:00.000Z"
+
+estimated_minutes: 150
+
+context:
+  project: |
+    Thoth is an offline vehicle recognition REST API built with FastAPI.
+    It receives a vehicle image and returns plate text, vehicle type, color, and make/model.
+  feature: |
+    FEAT-001 implements the complete recognition pipeline.
+    TASK-005 implements make/model classification using OpenCLIP ViT-B/32.
+    Text embeddings for the Brazilian make/model catalog are pre-computed at startup
+    and cached in memory. At inference time only the image embedding is computed
+    and compared via cosine similarity.
+
+specification:
+  objective: |
+    Implement thoth/services/make_model.py as a standalone service class.
+    Load the OpenCLIP ViT-B/32 model and pre-compute text embeddings for all
+    catalog entries at startup. At inference time, crop the vehicle region, compute
+    the image embedding, find the catalog entry with the highest cosine similarity,
+    and return a MakeModelResult. Register the model in ModelRegistry.
+  requirements:
+    - "Implement MakeModelService class in thoth/services/make_model.py."
+    - "Constructor accepts config: Settings. On initialization: (1) call open_clip.create_model_and_transforms(config.clip_model_name, pretrained=config.clip_pretrained) to get model, transform, tokenizer, (2) if config.clip_local_weights is set, load state dict from that path, (3) if config.clip_half_precision is True, call model.half(), (4) load catalog from models/clip_catalog.json, (5) pre-compute and cache text embeddings for all catalog entries, (6) update ModelRegistry with name='clip-vit-b32 (make/model classifier)', status=ModelStatus.loaded. On failure set status=ModelStatus.error."
+    - "Text embedding pre-computation: for each catalog entry label, build prompt using config.clip_prompt_template.format(label=label). Tokenize with open_clip.get_tokenizer(config.clip_model_name). Encode with model.encode_text(). Normalize each embedding (L2 normalize). Store as a dict {label: tensor} and as a stacked tensor for batch cosine similarity."
+    - "Implement async method classify(img: np.ndarray, bbox: BoundingBox) -> Optional[MakeModelResult]. The method must: (1) crop img to bbox region, (2) convert BGR crop to RGB PIL Image, (3) apply CLIP preprocess transform, (4) run model.encode_image() in asyncio.run_in_executor, (5) L2-normalize the image embedding, (6) compute cosine similarity against stacked catalog text embeddings (torch.matmul), (7) take argmax, (8) return MakeModelResult with label and similarity score as confidence. Return None if no catalog entry is found or model is not loaded."
+    - 'Create models/clip_catalog.json with the following structure: {"version": "1.0", "entries": [list of 120 Brazilian market make/model strings]}. Include at minimum: Chevrolet S10, Chevrolet Onix, Chevrolet Tracker, Chevrolet Spin, Fiat Argo, Fiat Toro, Fiat Strada, Fiat Cronos, Fiat Uno, Volkswagen Gol, Volkswagen T-Cross, Volkswagen Polo, Volkswagen Virtus, Volkswagen Amarok, Toyota Hilux, Toyota Corolla, Toyota Yaris, Toyota SW4, Hyundai HB20, Hyundai Creta, Hyundai ix35, Ford Ranger, Ford Ka, Ford Territory, Renault Kwid, Renault Duster, Renault Sandero, Honda HR-V, Honda Civic, Honda Fit, Honda City, Jeep Renegade, Jeep Compass, Jeep Commander, Nissan Kicks, Nissan Frontier, Mitsubishi L200, Mitsubishi Eclipse Cross, Kia Sportage, Kia Cerato, Peugeot 208, Citroen C3, Toyota Corolla Cross, Chevrolet Montana, Fiat Fastback, Volkswagen Nivus, BMW 320i, Mercedes-Benz C200, Audi A3, Mercedes-Benz Actros, Volkswagen Delivery, Scania R450, Volvo FH, Mercedes-Benz Sprinter, Fiat Ducato, Volkswagen Constellation.'
+    - "Update main.py lifespan to instantiate MakeModelService and store in app.state.make_model_service."
+    - "Update routes.py POST /analyze to call make_model_service.classify(img, crop_bbox) and populate the make_model field in AnalysisResponse."
+    - "Create tests/test_make_model.py with unit tests: (1) classify() with mocked CLIP model returns a MakeModelResult with a label from the catalog, (2) classify() returns confidence as a float between 0.0 and 1.0, (3) catalog is loaded from models/clip_catalog.json at construction time, (4) if models/clip_catalog.json is missing, constructor raises an informative FileNotFoundError, (5) text prompt is built using the configured template."
+    - "Mock open_clip in all tests — do not download weights during test runs."
+    - "Cosine similarity computation must work entirely in-process with no external calls."
+
+files:
+  create:
+    - "thoth/services/make_model.py"
+    - "models/clip_catalog.json"
+    - "tests/test_make_model.py"
+  modify:
+    - "thoth/main.py (add MakeModelService instantiation in lifespan)"
+    - "thoth/api/v1/routes.py (wire make_model_service into /analyze)"
+
+dependencies:
+  tasks:
+    - "TASK-001"
+    - "TASK-003"
+  contracts:
+    - "docs/API.md"
+    - "docs/MODELS.md"
+    - "docs/ARCHITECTURE.md"
+
+expected_results:
+  - description: "Unit tests for make/model classification pass"
+    test: "pytest tests/test_make_model.py -v"
+    expected: "All tests pass"
+  - description: "POST /analyze returns make_model field populated"
+    test: "curl -X POST http://localhost:8000/api/v1/analyze -F image=@tests/fixtures/car_sample.jpg | jq .make_model"
+    expected: "Object with label (string from catalog) and confidence (float 0-1)"
+  - description: "Catalog loads 50+ entries"
+    test: "Unit test in test_make_model.py"
+    expected: "len(catalog) >= 50"
+
+qa:
+  required: true
+  status: pending
+  checklist:
+    - "MakeModelService is importable from thoth.services.make_model"
+    - "open_clip is mocked in all unit tests (no downloads during test runs)"
+    - "pytest tests/test_make_model.py passes with zero failures"
+    - "ModelRegistry reflects clip-vit-b32 load status"
+    - "/analyze response includes make_model field"
+    - "models/clip_catalog.json exists and contains at least 50 entries"
+    - "Cosine similarity is computed correctly (L2-normalized dot product)"
+
+progress:
+  - timestamp: "2026-02-25T12:00:00.000Z"
+    agent: PLANNER
+    action: created
+    note: "Task created from FEAT-001 planning. Depends on TASK-001 (scaffold) and TASK-003 (vehicle bbox). Runs in Phase 3 alongside TASK-004. Heaviest model — expect ~650 MB RAM usage."

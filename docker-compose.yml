@@ -1,0 +1,28 @@
+services:
+  thoth:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist downloaded model weights between container restarts.
+      # On first run the container will already have the baked-in models;
+      # any additional downloads are written here and reused on subsequent runs.
+      - ./models:/app/models
+    environment:
+      MODEL_CACHE_DIR: /app/models
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAX_IMAGE_SIZE_MB: ${MAX_IMAGE_SIZE_MB:-10}
+      WORKERS: ${WORKERS:-1}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped

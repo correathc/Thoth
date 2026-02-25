@@ -1,0 +1,97 @@
+id: "TASK-006"
+feature_id: "FEAT-001"
+title: "Docker and deployment configuration"
+agent: DEVOPS
+status: pending
+priority: high
+type: automation
+phase: 4
+
+created_at: "2026-02-25T12:00:00.000Z"
+updated_at: "2026-02-25T12:00:00.000Z"
+
+estimated_minutes: 90
+
+context:
+  project: |
+    Thoth is an offline vehicle recognition REST API built with FastAPI.
+    It receives a vehicle image and returns plate text, vehicle type, color, and make/model.
+  feature: |
+    FEAT-001 implements the complete recognition pipeline.
+    TASK-006 packages the entire application in Docker so that any developer can run
+    docker compose up and have a working API within 60 seconds (after model downloads).
+    This is the final delivery task — all ML services must be implemented first.
+
+specification:
+  objective: |
+    Create Dockerfile and docker-compose.yml that build and run the Thoth API.
+    The container must handle model downloading at first start, expose port 8000,
+    and pass a curl health check. Also create a .dockerignore and a models/README.md
+    with manual download instructions for air-gapped deployments.
+  requirements:
+    - "Create Dockerfile using multi-stage build: stage 1 (builder) installs Python dependencies, stage 2 (runtime) copies only the venv. Base image: python:3.11-slim. Install system dependencies for OpenCV: libgl1 libglib2.0-0."
+    - "Dockerfile must set WORKDIR /app. Copy pyproject.toml first (for layer caching), run pip install, then copy application source."
+    - 'Dockerfile ENTRYPOINT must use uvicorn: CMD ["uvicorn", "thoth.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"].'
+    - 'Create docker-compose.yml with a single service named api: build from Dockerfile, ports 8000:8000, volumes: ./models:/app/models (so model files persist across container restarts), environment variables: THOTH_VEHICLE_MODEL_PATH=/app/models/yolov8n.pt, restart: unless-stopped. Add a healthcheck: test ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"], interval 30s, timeout 10s, retries 5, start_period 90s.'
+    - "Create .dockerignore with: .git, __pycache__, *.pyc, *.pyo, .pytest_cache, tests/, docs/, plans/, .env, models/*.pt, models/*.onnx (exclude large model files from build context — they are mounted as volume)."
+    - "Create models/.gitkeep so the models/ directory is tracked in git but model binary files are ignored."
+    - "Create models/README.md (brief, not verbose) with download commands for: yolov8n.pt (wget from ultralytics GitHub releases), CLIP weights (python one-liner), fast-alpr models (python one-liner). Reference docs/MODELS.md for full details."
+    - "Add a Makefile with targets: make dev (docker compose up --build), make test (docker compose run --rm api pytest), make health (curl http://localhost:8000/api/v1/health), make logs (docker compose logs -f)."
+    - "Update .gitignore to exclude: models/*.pt, models/*.onnx, models/*.bin, __pycache__, .pytest_cache, *.egg-info, dist/, .env."
+    - "Verify that docker compose up successfully starts the container and GET /api/v1/health returns {status: ok} when models are present. Document the expected startup sequence in models/README.md."
+    - "The Docker image must run without GPU (CPU-only). Do not install CUDA in the Dockerfile."
+
+files:
+  create:
+    - "Dockerfile"
+    - "docker-compose.yml"
+    - ".dockerignore"
+    - ".gitignore"
+    - "Makefile"
+    - "models/.gitkeep"
+    - "models/README.md"
+  modify: []
+
+dependencies:
+  tasks:
+    - "TASK-001"
+    - "TASK-002"
+    - "TASK-003"
+    - "TASK-004"
+    - "TASK-005"
+  contracts:
+    - "docs/ARCHITECTURE.md"
+    - "docs/MODELS.md"
+
+expected_results:
+  - description: "docker compose build completes without error"
+    test: "docker compose build 2>&1 | tail -5"
+    expected: "Successfully built (no error lines)"
+  - description: "docker compose up starts the API and health check passes"
+    test: "docker compose up -d && sleep 15 && curl http://localhost:8000/api/v1/health"
+    expected: '{"status":"ok","version":"0.1.0"}'
+  - description: "make test runs pytest inside container"
+    test: "make test"
+    expected: "All tests pass, no failures"
+  - description: "Container runs on CPU without CUDA"
+    test: 'docker run --rm thoth-api python -c "import torch; print(torch.cuda.is_available())"'
+    expected: "False"
+
+qa:
+  required: true
+  status: pending
+  checklist:
+    - "Dockerfile builds successfully (no build errors)"
+    - "docker compose up starts the container"
+    - "GET /api/v1/health returns 200 after container starts"
+    - "models/ directory is mounted as volume (model files persist)"
+    - ".dockerignore excludes large model files from build context"
+    - "make dev, make test, make health targets all work"
+    - "Container is CPU-only (no CUDA dependencies)"
+    - "Startup time is under 120 seconds for the health check to pass (after models are present)"
+
+progress:
+  - timestamp: "2026-02-25T12:00:00.000Z"
+    agent: PLANNER
+    action: created
+    note: "Task created from FEAT-001 planning. Final phase task — depends on all ML service tasks (TASK-001 through TASK-005) being complete. This is the integration packaging step."

@@ -1,0 +1,30 @@
+version: "1.0"
+updated_at: "2026-02-25T12:00:00.000Z"
+project_id: "thoth"
+
+summary:
+  total: 1
+  planning: 1
+  in_progress: 0
+  qa: 0
+  completed: 0
+  archived: 0
+
+by_status:
+  planning:
+    - "FEAT-001"
+  in_progress: []
+  qa: []
+  completed: []
+  archived: []
+
+by_priority:
+  high:
+    - "FEAT-001"
+  medium: []
+  low: []
+
+execution_order:
+  - "FEAT-001"
+
+next_feature_id: 2

@@ -1,0 +1,73 @@
+version: "1.0"
+updated_at: "2026-02-25T12:00:00.000Z"
+feature_id: "FEAT-001"
+
+summary:
+  total: 6
+  pending: 6
+  in_progress: 0
+  blocked: 0
+  qa: 0
+  completed: 0
+
+by_status:
+  pending:
+    - id: "TASK-001"
+      title: "Project scaffold and FastAPI skeleton"
+      agent: BACKEND
+      phase: 1
+      priority: high
+    - id: "TASK-002"
+      title: "Plate detection service (fast-alpr)"
+      agent: BACKEND
+      phase: 2
+      priority: high
+    - id: "TASK-003"
+      title: "Vehicle detection service (YOLOv8)"
+      agent: BACKEND
+      phase: 2
+      priority: high
+    - id: "TASK-004"
+      title: "Color detection service (OpenCV HSV)"
+      agent: BACKEND
+      phase: 3
+      priority: medium
+    - id: "TASK-005"
+      title: "Make/model classification service (OpenCLIP)"
+      agent: BACKEND
+      phase: 3
+      priority: medium
+    - id: "TASK-006"
+      title: "Docker and deployment configuration"
+      agent: DEVOPS
+      phase: 4
+      priority: high
+  in_progress: []
+  blocked: []
+  qa: []
+  completed: []
+
+by_phase:
+  1:
+    - "TASK-001"
+  2:
+    - "TASK-002"
+    - "TASK-003"
+  3:
+    - "TASK-004"
+    - "TASK-005"
+  4:
+    - "TASK-006"
+
+by_agent:
+  BACKEND:
+    - "TASK-001"
+    - "TASK-002"
+    - "TASK-003"
+    - "TASK-004"
+    - "TASK-005"
+  DEVOPS:
+    - "TASK-006"
+  QA: []
+
+next_task_id: 7

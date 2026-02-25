@@ -1,0 +1,84 @@
+id: "TASK-003"
+feature_id: "FEAT-001"
+title: "Vehicle detection service (YOLOv8)"
+agent: BACKEND
+status: pending
+priority: high
+type: implementation
+phase: 2
+
+created_at: "2026-02-25T12:00:00.000Z"
+updated_at: "2026-02-25T12:00:00.000Z"
+
+estimated_minutes: 120
+
+context:
+  project: |
+    Thoth is an offline vehicle recognition REST API built with FastAPI.
+    It receives a vehicle image and returns plate text, vehicle type, color, and make/model.
+  feature: |
+    FEAT-001 implements the complete recognition pipeline.
+    TASK-003 implements the vehicle detection service using YOLOv8 (ultralytics),
+    returning vehicle type (car/motorcycle/truck/bus), bounding box, and confidence.
+    The vehicle bbox is consumed by TASK-004 (color) and TASK-005 (make/model).
+
+specification:
+  objective: |
+    Implement thoth/services/vehicle_detection.py as a standalone service class.
+    Use ultralytics YOLOv8 to detect the primary vehicle in the frame, map COCO class
+    IDs to the VehicleType enum, and return a VehicleResult. Register the model in
+    ModelRegistry. Wire the service into the /analyze route.
+  requirements:
+    - "Implement VehicleDetectionService class in thoth/services/vehicle_detection.py."
+    - "Constructor accepts config: Settings. On initialization: load YOLO(config.vehicle_model_path), update ModelRegistry with name='yolov8n (vehicle detector)', status=ModelStatus.loaded. On failure set status=ModelStatus.error."
+    - "COCO class ID to VehicleType mapping must be: 2 -> VehicleType.car, 3 -> VehicleType.motorcycle, 5 -> VehicleType.bus, 7 -> VehicleType.truck. All other class IDs must be ignored."
+    - "Implement async method detect(img: np.ndarray) -> Optional[VehicleResult]. The method must: (1) run YOLO inference in asyncio.run_in_executor, (2) filter detections to only COCO vehicle classes, (3) filter by config.vehicle_confidence_threshold, (4) take the single detection with the highest confidence, (5) convert YOLO bbox (xyxy format) to BoundingBox, (6) return None if no qualifying detection found."
+    - "When no vehicle is detected, the /analyze pipeline must use the full image dimensions as the fallback bbox for color and make/model services. This fallback logic belongs in routes.py, not in VehicleDetectionService."
+    - "Update main.py lifespan to instantiate VehicleDetectionService and store in app.state.vehicle_service."
+    - "Update routes.py POST /analyze: (1) call vehicle_service.detect(img), (2) derive crop_bbox from vehicle result or full-image fallback, (3) pass crop_bbox to color and make/model services (TASK-004 and TASK-005 will read it)."
+    - "Create tests/test_vehicle.py with unit tests: (1) detect() with YOLO mock returning a car detection returns VehicleResult(type=car), (2) detect() returns the highest-confidence detection when multiple vehicles are present, (3) detect() returns None when no detection exceeds threshold, (4) detect() ignores non-vehicle COCO classes (e.g., person class 0), (5) COCO IDs 2/3/5/7 map to the correct VehicleType enum values."
+    - "Mock ultralytics YOLO in tests — do not download or load the model during test runs."
+
+files:
+  create:
+    - "thoth/services/vehicle_detection.py"
+    - "tests/test_vehicle.py"
+  modify:
+    - "thoth/main.py (add VehicleDetectionService instantiation in lifespan)"
+    - "thoth/api/v1/routes.py (wire vehicle_service into /analyze, add fallback bbox logic)"
+
+dependencies:
+  tasks:
+    - "TASK-001"
+  contracts:
+    - "docs/API.md"
+    - "docs/MODELS.md"
+    - "docs/ARCHITECTURE.md"
+
+expected_results:
+  - description: "Unit tests for vehicle detection pass"
+    test: "pytest tests/test_vehicle.py -v"
+    expected: "All tests pass"
+  - description: "POST /analyze returns vehicle field populated"
+    test: "curl -X POST http://localhost:8000/api/v1/analyze -F image=@tests/fixtures/car_sample.jpg | jq .vehicle"
+    expected: "Object with type, confidence, bbox keys"
+  - description: "COCO class 2 maps to car"
+    test: "Unit test in test_vehicle.py"
+    expected: "VehicleType.car"
+
+qa:
+  required: true
+  status: pending
+  checklist:
+    - "VehicleDetectionService is importable from thoth.services.vehicle_detection"
+    - "ultralytics YOLO is mocked in all unit tests"
+    - "pytest tests/test_vehicle.py passes with zero failures"
+    - "ModelRegistry reflects yolov8 load status"
+    - "/analyze response includes vehicle field with bbox"
+    - "Fallback full-image bbox logic is in routes.py"
+
+progress:
+  - timestamp: "2026-02-25T12:00:00.000Z"
+    agent: PLANNER
+    action: created
+    note: "Task created from FEAT-001 planning. Depends on TASK-001. Runs in Phase 2 alongside TASK-002. Vehicle bbox output is required by TASK-004 and TASK-005."

@@ -1,0 +1,98 @@
+id: "TASK-001"
+feature_id: "FEAT-001"
+title: "Project scaffold and FastAPI skeleton"
+agent: BACKEND
+status: pending
+priority: high
+type: implementation
+phase: 1
+
+created_at: "2026-02-25T12:00:00.000Z"
+updated_at: "2026-02-25T12:00:00.000Z"
+
+estimated_minutes: 90
+
+context:
+  project: |
+    Thoth is an offline vehicle recognition REST API built with FastAPI.
+    It receives a vehicle image and returns plate text, vehicle type, color, and make/model.
+  feature: |
+    FEAT-001 implements the complete recognition pipeline from scratch.
+    TASK-001 lays the project foundation: directory structure, FastAPI app, config,
+    Pydantic schemas, and placeholder routes before any ML service is wired.
+
+specification:
+  objective: |
+    Create the full Python project scaffold and a working FastAPI application shell
+    with all routes returning stub responses. All Pydantic schemas must be finalized
+    so that subsequent tasks (TASK-002 through TASK-005) can import and use them
+    without schema changes.
+  requirements:
+    - "Create the directory structure exactly as defined in docs/ARCHITECTURE.md module responsibilities section."
+    - "Create pyproject.toml (or requirements.txt) with all dependencies pinned: fastapi, uvicorn[standard], pydantic>=2.0, python-multipart, opencv-python-headless, fast-alpr, ultralytics, open-clip-torch, torch, pytest, httpx."
+    - "Implement thoth/core/config.py using Pydantic BaseSettings reading from environment variables with THOTH_ prefix. Fields: host (default 0.0.0.0), port (default 8000), workers (default 1), vehicle_model_path (default models/yolov8n.pt), vehicle_confidence_threshold (default 0.4), vehicle_iou_threshold (default 0.45), clip_model_name (default ViT-B-32), clip_pretrained (default laion2b_s34b_b79k), clip_local_weights (optional str, default None), clip_prompt_template (default 'a photo of a {label} vehicle on a Brazilian road'), clip_half_precision (default false), fast_alpr_cache_dir (default ~/.cache/fast_alpr), min_plate_confidence (default 0.3), min_vehicle_confidence (default 0.4), max_image_width (default 1920), max_image_size_mb (default 20)."
+    - "Implement all Pydantic v2 schemas in thoth/api/v1/schemas.py exactly as specified in docs/API.md: VehicleType enum, VehicleColor enum, PlateFormat enum, ModelStatus enum, BoundingBox, PlateResult, VehicleResult, ColorResult, MakeModelResult, AnalyzeOptions, AnalysisResponse, HealthResponse, SingleModelStatus, ModelsStatusResponse, ErrorDetail, ErrorResponse."
+    - "Implement thoth/core/exceptions.py with domain exception classes: ImageDecodeError, UnsupportedMimeTypeError, OptionParseError, InferenceError, ModelsNotReadyError. Each must carry a machine-readable code string matching the codes defined in docs/API.md."
+    - "Implement thoth/core/models.py with a ModelRegistry singleton that tracks load status of each model (fast-alpr, yolov8, clip). Expose get_registry() function. Implement a check_all_loaded() method returning bool."
+    - "Implement main.py with FastAPI app factory. Use lifespan context manager: on startup, call model loader (stub for now — just set all model statuses to loaded). Mount the v1 router. Add a global exception handler that converts domain exceptions to ErrorResponse JSON."
+    - "Implement thoth/api/v1/routes.py with three routes: POST /analyze (returns stub AnalysisResponse with hardcoded values), GET /health (returns HealthResponse), GET /models/status (returns ModelsStatusResponse). Import from schemas.py."
+    - "Implement thoth/utils/plate_format.py with a function validate_plate_format(text: str) -> PlateFormat that checks against both Brazilian plate regexes."
+    - "Implement thoth/utils/image_utils.py with resize_if_needed(img: np.ndarray, max_width: int) -> np.ndarray."
+    - "Create tests/conftest.py with a pytest fixture test_client using FastAPI TestClient (httpx). Add a fixture sample_jpeg_bytes that returns a 640x480 solid-color JPEG as bytes."
+    - "Create tests/test_api.py with tests: GET /health returns 200, GET /models/status returns 200 with all_loaded=true, POST /analyze with valid JPEG returns 200 and response matches AnalysisResponse schema."
+    - "The project must be importable as a package: add __init__.py where needed."
+
+files:
+  create:
+    - "thoth/__init__.py"
+    - "thoth/main.py"
+    - "thoth/api/__init__.py"
+    - "thoth/api/v1/__init__.py"
+    - "thoth/api/v1/routes.py"
+    - "thoth/api/v1/schemas.py"
+    - "thoth/core/__init__.py"
+    - "thoth/core/config.py"
+    - "thoth/core/exceptions.py"
+    - "thoth/core/models.py"
+    - "thoth/services/__init__.py"
+    - "thoth/utils/__init__.py"
+    - "thoth/utils/plate_format.py"
+    - "thoth/utils/image_utils.py"
+    - "tests/__init__.py"
+    - "tests/conftest.py"
+    - "tests/test_api.py"
+    - "pyproject.toml"
+  modify: []
+
+dependencies:
+  tasks: []
+  contracts:
+    - "docs/API.md"
+    - "docs/ARCHITECTURE.md"
+
+expected_results:
+  - description: "pytest tests/test_api.py passes with zero failures"
+    test: "cd thoth_project && pytest tests/test_api.py -v"
+    expected: "3 passed"
+  - description: "GET /health returns correct JSON"
+    test: "curl http://localhost:8000/api/v1/health"
+    expected: '{"status":"ok","version":"0.1.0"}'
+  - description: "POST /analyze with stub returns AnalysisResponse schema"
+    test: "curl -X POST http://localhost:8000/api/v1/analyze -F image=@tests/fixtures/sample.jpg"
+    expected: "JSON with keys: image_width, image_height, plate, vehicle, color, make_model, processing_ms"
+
+qa:
+  required: true
+  status: pending
+  checklist:
+    - "All files listed in files.create exist"
+    - "python -m thoth.main imports without error"
+    - "pytest tests/test_api.py passes"
+    - "All Pydantic schemas match docs/API.md exactly"
+    - "Config reads THOTH_ env vars correctly"
+
+progress:
+  - timestamp: "2026-02-25T12:00:00.000Z"
+    agent: PLANNER
+    action: created
+    note: "Task created from FEAT-001 planning. Foundation task — must complete before TASK-002 through TASK-005."
